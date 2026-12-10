@@ -1,6 +1,6 @@
 import {HttpClient} from '@angular/common/http';
 import {inject, Service} from '@angular/core';
-import {mutationOptions} from '@tanstack/angular-query-experimental';
+import {mutationOptions} from '@tanstack/angular-query';
 import {lastValueFrom} from 'rxjs';
 
 import {API_CONFIG} from '../../../core/config/api-config';
@@ -44,7 +44,6 @@ import {
   DeleteBookReviewVariables,
   SendBookVariables,
 } from './book-command.models';
-import {invalidateAuthorsQuery} from '../../author-browser/service/author-query-cache';
 import {applyBookQueryChangeSet, invalidateAllBookQueries, invalidateBookCollections} from './book-query-cache';
 import {readingQueryKeys} from '../../reading/data/reading-query-keys';
 import {bookQueryKeys} from './book-query-keys';
@@ -335,10 +334,7 @@ export class BookCommandService {
       scope: bookCommandScopes.metadata,
       mutationFn: (variables: MergeBookMetadataValuesVariables) =>
         lastValueFrom(this.http.post<void>(`${this.booksUrl}/metadata/manage/consolidate`, variables)),
-      onSettled: (_data, _error, _variables, _onMutateResult, {client}) => {
-        invalidateAuthorsQuery(client);
-        return invalidateAllBookQueries(client);
-      },
+      onSettled: (_data, _error, _variables, _onMutateResult, {client}) => invalidateAllBookQueries(client),
     });
   }
 
@@ -348,10 +344,7 @@ export class BookCommandService {
       scope: bookCommandScopes.metadata,
       mutationFn: (variables: DeleteBookMetadataValuesVariables) =>
         lastValueFrom(this.http.post<void>(`${this.booksUrl}/metadata/manage/delete`, variables)),
-      onSettled: (_data, _error, _variables, _onMutateResult, {client}) => {
-        invalidateAuthorsQuery(client);
-        return invalidateAllBookQueries(client);
-      },
+      onSettled: (_data, _error, _variables, _onMutateResult, {client}) => invalidateAllBookQueries(client),
     });
   }
 

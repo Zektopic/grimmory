@@ -1,4 +1,4 @@
-import {QueryClient} from '@tanstack/angular-query-experimental';
+import {QueryClient} from '@tanstack/angular-query';
 
 import {
   invalidateAllBookQueries,
@@ -149,8 +149,8 @@ export function patchBookCoversInCache(
   );
 }
 
-export function invalidateAllBookCaches(queryClient: QueryClient): void {
-  void Promise.all([
+export async function invalidateAllBookCaches(queryClient: QueryClient): Promise<void> {
+  await Promise.all([
     invalidateAllLegacyBooks(queryClient),
     invalidateAllBookQueries(queryClient),
   ]);

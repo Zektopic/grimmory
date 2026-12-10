@@ -12,7 +12,7 @@ import {BookSocketService} from './book-socket.service';
 import type {BookCoverPatch} from './legacy-book-cache';
 import {BookPatchService} from './book-patch.service';
 import {TranslocoService} from '@jsverse/transloco';
-import {queryOptions, QueryClient} from '@tanstack/angular-query-experimental';
+import {queryOptions, QueryClient} from '@tanstack/angular-query';
 import {
   BOOKS_QUERY_KEY,
   bookDetailQueryKey,
@@ -135,7 +135,7 @@ export class BookService {
   createPhysicalBook(request: CreatePhysicalBookRequest): Observable<Book> {
     return this.http.post<Book>(`${this.url}/physical`, request).pipe(
       tap(newBook => {
-        invalidateAllBookCaches(this.queryClient);
+        void invalidateAllBookCaches(this.queryClient);
         this.messageService.add({
           severity: 'success',
           summary: this.t.translate('book.bookService.toast.physicalBookCreatedSummary'),

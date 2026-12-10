@@ -23,7 +23,7 @@ import org.booklore.model.enums.ContentRestrictionMode;
 import org.booklore.model.enums.ContentRestrictionType;
 import org.booklore.repository.BookRepository;
 import org.booklore.service.task.TaskCronService;
-import org.flywaydb.core.Flyway;
+import org.booklore.test.DatabaseTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,17 +49,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+@DatabaseTest
 @SpringBootTest(classes = BookloreApplication.class)
 @Transactional
 @TestPropertySource(properties = {
-        "spring.flyway.enabled=false",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
-        "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
-        "spring.datasource.url=jdbc:h2:mem:browseservicetest;DB_CLOSE_DELAY=-1;NON_KEYWORDS=VALUE;MODE=MYSQL",
-        "spring.datasource.driver-class-name=org.h2.Driver",
-        "spring.datasource.username=sa",
-        "spring.datasource.password=",
         "app.path-config=build/tmp/test-config",
         "app.bookdrop-folder=build/tmp/test-bookdrop",
         "spring.main.allow-bean-definition-overriding=true",
@@ -75,6 +68,8 @@ class BookBrowseTest {
     private BrowseService<BookEntity, Book> bookBrowse;
     @Autowired
     private BookRepository bookRepository;
+    @Autowired
+    private BookSeriesCollapsePageFetcher bookSeriesCollapsePageFetcher;
     @MockitoBean
     private AuthenticationService authenticationService;
 
@@ -88,12 +83,6 @@ class BookBrowseTest {
 
     @TestConfiguration
     public static class TestConfig {
-        @Bean("flyway")
-        @Primary
-        public Flyway flyway() {
-            return mock(Flyway.class);
-        }
-
         @Bean
         @Primary
         public TaskCronService taskCronService() {
@@ -144,6 +133,17 @@ class BookBrowseTest {
 
     private BrowsePage<Book> browse(String sort, List<String> facet, String query, String cursor, int page, int size) {
         return bookBrowse.browse(sort, facet, null, query, cursor, PageRequest.of(page, size));
+    }
+
+    private BrowsePage<Book> browseCollapsed(String sort, List<String> facet, String cursor, int size) {
+        return bookBrowse.browse(sort, facet, null, null, cursor, PageRequest.of(0, size), bookSeriesCollapsePageFetcher, "collapse_series=true");
+    }
+
+    private BookEntity seriesBook(String title, String series, float number) {
+        BookEntity bookEntity = book(title, List.of());
+        bookEntity.getMetadata().setSeriesName(series);
+        bookEntity.getMetadata().setSeriesNumber(number);
+        return bookEntity;
     }
 
     private String nextCursor(BrowsePage<Book> page) {
@@ -410,6 +410,77 @@ class BookBrowseTest {
         assertThat(browse(null, null, null, null, 0, 20).content().stream().map(Book::getId))
                 .containsExactly(romance);
         assertThat(bookBrowse.findAllIds(null, null, null, null)).containsExactly(romance);
+    }
+
+    @Test
+    void collapsedSeriesPagesByGroupAndCountsMembers() {
+        Long alpha = book("Alpha", List.of()).getId();
+        Long second = seriesBook("Second", "Discworld", 2).getId();
+        Long first = seriesBook("First", "Discworld", 1).getId();
+        Long solo = seriesBook("Only", "Solo", 1).getId();
+        Long zeta = book("Zeta", List.of()).getId();
+        em.flush();
+
+        BrowsePage<Book> page0 = browseCollapsed("title", null, null, 3);
+        assertThat(page0.content().stream().map(Book::getId)).containsExactly(alpha, first, solo);
+        assertThat(page0.content().get(0).getSeriesBookIds()).isNull();
+        assertThat(page0.content().get(1).getSeriesBookIds()).containsExactly(second, first);
+        assertThat(page0.content().get(2).getSeriesBookIds()).containsExactly(solo);
+        assertThat(page0.page().totalElements()).isEqualTo(4);
+        assertThat(page0.page().totalMembers()).isEqualTo(5);
+
+        BrowsePage<Book> page1 = browseCollapsed(null, null, nextCursor(page0), 3);
+        assertThat(page1.content().stream().map(Book::getId)).containsExactly(zeta);
+        assertThatThrownBy(() -> browse(null, null, null, page0.page().cursor(), 0, 3))
+                .isInstanceOfSatisfying(APIException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void collapsedSeriesSortsByBestMatchingBook() {
+        Instant now = Instant.now();
+        BookEntity first = seriesBook("First", "Saga", 1);
+        first.setAddedOn(now.minusSeconds(200));
+        BookEntity latest = seriesBook("Second", "Saga", 2);
+        latest.setAddedOn(now);
+        BookEntity mid = book("Mid", List.of());
+        mid.setAddedOn(now.minusSeconds(100));
+        em.flush();
+
+        assertThat(browseCollapsed("-addedOn", null, null, 20).content().stream().map(Book::getId))
+                .containsExactly(first.getId(), mid.getId());
+    }
+
+    @Test
+    void collapsedSeriesFiltersMembersByActiveFacet() {
+        BookEntity excluded = book("First", List.of("Horror"));
+        excluded.getMetadata().setSeriesName("Discworld");
+        excluded.getMetadata().setSeriesNumber(1f);
+        BookEntity included = book("Second", List.of("Fantasy"));
+        included.getMetadata().setSeriesName("Discworld");
+        included.getMetadata().setSeriesNumber(2f);
+        em.flush();
+
+        BrowsePage<Book> page = browseCollapsed("title", List.of("genre:Fantasy"), null, 20);
+        assertThat(page.content().stream().map(Book::getId)).containsExactly(included.getId());
+        assertThat(page.content().getFirst().getSeriesBookIds()).containsExactly(included.getId());
+        assertThat(page.page().totalElements()).isEqualTo(1);
+        assertThat(page.page().totalMembers()).isEqualTo(1);
+    }
+
+    @Test
+    void collapsedSeriesRandomSortIsSameWithSameCursor() {
+        seriesBook("First", "Saga", 1);
+        seriesBook("Second", "Saga", 2);
+        book("Standalone A", List.of());
+        book("Standalone B", List.of());
+        em.flush();
+
+        BrowsePage<Book> response = browseCollapsed("random", null, null, 20);
+        List<Long> ids = response.content().stream().map(Book::getId).toList();
+
+        assertThat(ids).hasSize(3);
+        assertThat(browseCollapsed("random", null, response.page().cursor(), 20)
+                .content().stream().map(Book::getId).toList()).isEqualTo(ids);
     }
 
     private BookLoreUser noLibrariesUser() {

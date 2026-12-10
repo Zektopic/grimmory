@@ -10,7 +10,7 @@ import org.booklore.model.enums.ComicCreatorRole;
 import org.booklore.model.enums.ReadStatus;
 import org.booklore.repository.BookRepository;
 import org.booklore.service.task.TaskCronService;
-import org.flywaydb.core.Flyway;
+import org.booklore.test.DatabaseTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -39,17 +39,10 @@ import java.time.DayOfWeek;
 import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
 
+@DatabaseTest
 @SpringBootTest(classes = {BookloreApplication.class})
 @Transactional
 @TestPropertySource(properties = {
-        "spring.flyway.enabled=false",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
-        "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
-        "spring.datasource.url=jdbc:h2:mem:ruleeval;DB_CLOSE_DELAY=-1",
-        "spring.datasource.driver-class-name=org.h2.Driver",
-        "spring.datasource.username=sa",
-        "spring.datasource.password=",
         "app.path-config=build/tmp/test-config",
         "app.bookdrop-folder=build/tmp/test-bookdrop",
         "spring.main.allow-bean-definition-overriding=true",
@@ -64,12 +57,6 @@ class BookRuleEvaluatorServiceIntegrationTest {
 
     @TestConfiguration
     static class TestConfig {
-        @Bean("flyway")
-        @Primary
-        public Flyway flyway() {
-            return mock(Flyway.class);
-        }
-
         @Bean
         @Primary
         public TaskCronService taskCronService() {
@@ -265,11 +252,20 @@ class BookRuleEvaluatorServiceIntegrationTest {
         @Test
         void thisPeriod_year_matchesThisYearBook() {
             BookEntity thisYear = createBook("This Year Book");
-            thisYear.setAddedOn(Instant.now().minus(10, ChronoUnit.DAYS));
+            Instant midYear = Instant.now()
+                    .atZone(ZoneId.systemDefault())
+                    .withMonth(6)
+                    .withDayOfMonth(15)
+                    .withHour(17)
+                    .withMinute(0)
+                    .withSecond(0)
+                    .withNano(0)
+                    .toInstant();
+            thisYear.setAddedOn(midYear);
             em.merge(thisYear);
 
             BookEntity lastYear = createBook("Last Year Book");
-            lastYear.setAddedOn(Instant.now().minus(400, ChronoUnit.DAYS));
+            lastYear.setAddedOn(midYear.minus(400, ChronoUnit.DAYS));
             em.merge(lastYear);
             em.flush();
             em.clear();
@@ -682,14 +678,22 @@ class BookRuleEvaluatorServiceIntegrationTest {
         }
 
         @Test
-        @Disabled("This test fails at the end of the month because of a timezone bug")
         void thisPeriod_month_matchesThisMonthBook() {
             BookEntity thisMonth = createBook("This Month Book");
-            thisMonth.setAddedOn(Instant.now().minus(1, ChronoUnit.HOURS));
+            Instant midMonth = Instant.now()
+                    .atZone(ZoneId.systemDefault())
+                    .withDayOfMonth(15)
+                    .withHour(17)
+                    .withMinute(0)
+                    .withSecond(0)
+                    .withNano(0)
+                    .toInstant();
+
+            thisMonth.setAddedOn(midMonth);
             em.merge(thisMonth);
 
             BookEntity notThisMonth = createBook("Not This Month Book");
-            notThisMonth.setAddedOn(Instant.now().minus(60, ChronoUnit.DAYS));
+            notThisMonth.setAddedOn(midMonth.minus(60, ChronoUnit.DAYS));
             em.merge(notThisMonth);
             em.flush();
             em.clear();
@@ -1558,11 +1562,14 @@ class BookRuleEvaluatorServiceIntegrationTest {
         @Test
         void thisPeriod_publishedDate_matchesThisYearBook() {
             BookEntity recentBook = createBook("This Year Published");
-            recentBook.getMetadata().setPublishedDate(LocalDate.now().minusDays(10));
+            LocalDate midYear = LocalDate.now(ZoneId.systemDefault())
+                    .withMonth(6)
+                    .withDayOfMonth(15);
+            recentBook.getMetadata().setPublishedDate(midYear);
             em.merge(recentBook.getMetadata());
 
             BookEntity oldBook = createBook("Two Years Ago Published");
-            oldBook.getMetadata().setPublishedDate(LocalDate.now().minusYears(2));
+            oldBook.getMetadata().setPublishedDate(midYear.minusYears(2));
             em.merge(oldBook.getMetadata());
             em.flush();
             em.clear();
