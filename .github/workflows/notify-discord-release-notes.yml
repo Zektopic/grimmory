@@ -45,6 +45,8 @@ on:
         description: 'Discord webhook URL for release notifications'
         required: true
 
+permissions: {}
+
 jobs:
   notify:
     name: Notify Discord

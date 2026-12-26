@@ -9,6 +9,9 @@ on:
         default: develop
         type: string
 
+permissions:
+  contents: read
+
 jobs:
   preview:
     name: Preview Next Stable Release
