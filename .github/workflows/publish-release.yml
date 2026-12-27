@@ -5,6 +5,9 @@ on:
     types:
       - released
 
+permissions:
+  contents: read
+
 jobs:
   build-and-release:
     name: Build, Publish, and Finalize Stable Release

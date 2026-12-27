@@ -13,6 +13,9 @@ concurrency:
   group: release-candidate
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   resolve_ref:
     name: Resolve Candidate Ref

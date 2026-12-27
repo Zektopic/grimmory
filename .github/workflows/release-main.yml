@@ -9,6 +9,9 @@ concurrency:
   group: release-main
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   migration-check:
     name: Flyway Migration Check

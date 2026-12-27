@@ -93,7 +93,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint((request, response, authException) -> {
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                             response.setHeader("WWW-Authenticate", "Basic realm=\"Grimmory OPDS\"");
-                            response.getWriter().write("HTTP Status 401 - " + authException.getMessage());
+                            response.getWriter().write("HTTP Status 401 - Unauthorized");
                         })
                 );
 
@@ -115,7 +115,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint((request, response, authException) -> {
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                             response.setHeader("WWW-Authenticate", "Basic realm=\"Grimmory Komga API\"");
-                            response.getWriter().write("HTTP Status 401 - " + authException.getMessage());
+                            response.getWriter().write("HTTP Status 401 - Unauthorized");
                         })
                 );
 
